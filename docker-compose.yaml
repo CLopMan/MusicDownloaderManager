@@ -1,0 +1,8 @@
+services:
+  music-app:
+    build: app/
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./music:/MusicManager/music
+    restart: unless-stopped

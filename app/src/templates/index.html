@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Music Manager</title>
+  <style>
+    body { font-family: sans-serif; max-width: 540px; margin: 60px auto; padding: 0 16px; }
+    h1 { margin-bottom: 24px; }
+    button { padding: 10px 20px; font-size: 1rem; cursor: pointer; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    #status-box { margin-top: 24px; padding: 14px 18px; border-radius: 6px;
+                  background: #f4f4f4; display: none; }
+    #status-box.running { background: #fff8e1; }
+    #status-box.done    { background: #e8f5e9; }
+    #status-box.failed  { background: #ffebee; }
+    #status-label { font-weight: bold; text-transform: capitalize; font-size: 1.05rem; }
+    #error-msg { color: #c62828; margin-top: 8px; font-size: 0.9rem; }
+    #download-btn { margin-top: 14px; display: none; }
+    .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid #888;
+               border-top-color: transparent; border-radius: 50%;
+               animation: spin 0.8s linear infinite; vertical-align: middle; margin-right: 6px; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+  <h1>My music</h1>
+  <p><a href="https://www.youtube.com/watch?v=yinnhJGUIjM&list=PLL6MEi43jdtJP_Ac60nOpcRiYJuIkFCPu&pp=sAgC">Playlist</a></p>
+
+  <button id="start-btn" onclick="startJob()">Download new</button>
+
+  <div id="status-box">
+    <span id="spinner" class="spinner"></span>
+    <span id="status-label">—</span>
+    <div id="error-msg"></div>
+    <br />
+    <button id="download-btn" onclick="downloadFile()" style="border: 3px solid red">⬇ Save ZIP</button>
+  </div>
+
+  <script>
+    let currentJobId = null;
+
+    async function startJob() {
+        console.log("start job");
+      document.getElementById('start-btn').disabled = true;
+      setStatus('pending');
+
+      const res = await fetch('/jobs', { method: 'POST' });
+      const { job_id } = await res.json();
+      currentJobId = job_id;
+
+      setStatus('running');
+      listenForCompletion(job_id);
+    }
+
+    function listenForCompletion(jobId) {
+        console.log("listen for completion");
+      const es = new EventSource(`/jobs/${jobId}/stream`);
+
+      es.onmessage = (event) => {
+        console.log("evento!!");
+        const status = event.data.trim();
+          console.log(status);
+        setStatus(status);
+
+        if (status === 'done' || status === 'failed') {
+          es.close();
+
+          if (status === 'failed') {
+            // Fetch error details
+            fetch(`/jobs/${jobId}`)
+              .then(r => r.json())
+              .then(j => {
+                document.getElementById('error-msg').textContent = j.error || 'Unknown error';
+              });
+          }
+
+          document.getElementById('start-btn').disabled = false;
+        }
+      };
+
+      es.onerror = () => {
+        es.close();
+        setStatus('failed');
+        document.getElementById('error-msg').textContent = 'Lost connection to server.';
+        document.getElementById('start-btn').disabled = false;
+      };
+    }
+
+    function setStatus(status) {
+        console.log(`STATUS: ${status}`);
+      const box   = document.getElementById('status-box');
+      const label = document.getElementById('status-label');
+      const spinner = document.getElementById('spinner');
+      const dlBtn = document.getElementById('download-btn');
+      const errMsg = document.getElementById('error-msg');
+
+      box.style.display = 'block';
+      box.className = status;
+      label.textContent = status;
+      errMsg.textContent = '';
+
+      spinner.style.display = (status === 'pending' || status === 'running') ? 'inline-block' : 'none';
+      dlBtn.style.display   = (status === 'done') ? 'inline-block' : 'none';
+    }
+
+    function downloadFile() {
+        console.log("download: finish");
+      if (currentJobId) {
+        window.location.href = `/jobs/${currentJobId}/download`;
+      }
+    }
+  </script>
+</body>
+</html>
